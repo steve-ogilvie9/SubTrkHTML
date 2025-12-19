@@ -1,0 +1,121 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>Open TXT and show table</title>
+  <style>
+    /* Compact table styling, color, and auto-fit column widths */
+    table {
+      border-collapse: collapse;        /* Remove default space between table cells */
+      table-layout: auto;               /* Set table layout to auto for column width control */
+      font-size: 16px;                  /* Set font size for table */
+      margin: 10px 0;                   /* Add top/bottom margin to table */
+      background: #fffbe6;              /* Light yellow background for table */
+      color: #4169e1;                   /* Royal blue font color for table */
+    }
+    th, td {
+      border: 1px solid #ccc;           /* Light grey border around cells */
+      padding: 2px 6px;                 /* Padding within cells */
+      text-align: left;                 /* Left-align cell contents */
+      white-space: nowrap;              /* Prevent wrapping inside cells */
+      vertical-align: middle;           /* Vertically center cell contents */
+      color: #4169e1;                   /* Royal blue font for cells */
+    }
+    th {
+      background: #fff8b7;              /* Slightly deeper yellow for header row */
+      font-weight: 600;                 /* Slightly bolder text for header */
+      color: #4169e1;                   /* Royal blue for headers */
+    }
+    pre {
+      white-space: pre-wrap;            /* Preserve whitespace and allow wrap */
+      word-break: break-word;           /* Break words to fit container */
+    }
+  </style>
+</head>
+<body>
+  <!-- Page title and file input UI -->
+  <h2>Select a .txt file from your machine</h2>
+  <input id="fileInput" type="file" accept=".txt,text/plain"/>
+  <div id="output"></div>
+
+  <script>
+    // Function to guess delimiter by checking common candidates and uniformity in first rows
+    function detectDelimiter(rows){
+      const candidates = [",", "\t", "|", ";"];         // Delimiter candidates: comma, tab, pipe, semicolon
+      for (const d of candidates){
+        // For each delimiter, split first few rows and check split count is same and >1
+        const counts = rows.slice(0,5).map(r => r.split(d).length);
+        if (new Set(counts).size === 1 && counts[0] > 1) return d;  // Uniform field count indicates likely delimiter
+      }
+      // If not: try for double-space or single space as last resort
+      return /\s{2,}/.test(rows[0]) ? "  " : " ";
+    }
+
+    // Function to build HTML table from rows and delimiter
+    // - rows: array of row strings (each row contains fields separated by delimiter)
+    // - delimiter: string used to split row fields, e.g. '|'
+    // - headerInput: optional string containing header cells separated by `delimiter`
+    // Returns: a DOM <table> element
+    function makeTable(rows, delimiter, headerInput) {
+      // Determine headers:
+      // - If headerInput is provided and non-empty, parse it into header cells.
+      // - Otherwise, fall back to using the first row as the header (preserves original behavior).
+      let headers;
+      if (headerInput != null && headerInput.trim().length) {
+        headers = headerInput.split(delimiter).map(s => s.trim()); // split and trim each header cell
+      } else {
+        // If rows is empty, headers is an empty array; otherwise shift first row off to use as header.
+        headers = rows.length ? rows.shift().split(delimiter).map(s => s.trim()) : [];
+      }
+
+      const table = document.createElement('table'); // create table node
+
+      // Build the table header if any header cells exist
+      if (headers.length) {
+        const thead = table.createTHead();
+        const tr = thead.insertRow();
+        headers.forEach(h => {
+          const th = document.createElement('th');
+          // If a header cell is empty, use a non-breaking space so layout doesn't collapse
+          th.textContent = h || '\u00A0';
+          tr.appendChild(th);
+        });
+      }
+
+      // Build the table body from the remaining rows
+      const tbody = table.createTBody();
+      rows.forEach(row => {
+        const cells = row.split(delimiter); // do not trim cell content here to preserve data; trim if desired
+        const tr = tbody.insertRow();
+        cells.forEach(c => {
+          const td = tr.insertCell();
+          td.textContent = c;
+        });
+      });
+
+      return table;
+    }
+
+    // Event listener for file input element
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const f = e.target.files[0];                     // Get the selected file
+      if (!f) return;                                  // If no file, exit
+      const text = await f.text();                     // Read the file as text
+      const rows = text.split(/\r?\n/);                // Split into rows by line breaks
+      const delim = detectDelimiter(rows);             // Detect the delimiter
+      const out = document.getElementById('output');   // Output div for results
+      out.innerHTML = "";                              // Clear any previous output
+      try {
+        // Attempt to create and display table from file contents
+        const table = makeTable(rows.slice(), delim);  // Make table from rows
+        out.appendChild(table);                        // Add table to output div
+      } catch (err) {
+        // If table generation fails, show file contents as plain text
+        const pre = document.createElement('pre');
+        pre.textContent = text;
+        out.appendChild(pre);                          // Display text as fallback
+      }
+    });
+  </script>
+</body>
+</html>
